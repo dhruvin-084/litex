@@ -2424,6 +2424,7 @@ class LiteXSoC(SoC):
     # Add SDRAM ------------------------------------------------------------------------------------
     def add_sdram(self, name="sdram", phy=None, module=None, origin=None, size=None,
         with_bist               = False,
+        with_dfi_monitor        = False,
         with_soc_interconnect   = True,
         l2_cache_size           = 8192,
         l2_cache_min_data_width = 128,
@@ -2490,6 +2491,11 @@ class LiteXSoC(SoC):
                 size     = len(module._spd_data),
                 contents = mem,
             )
+
+        # LiteDRAM DFI command monitor (counts the commands the DRAM receives).
+        if with_dfi_monitor:
+            from litedram.core.dfimonitor import LiteDRAMDFIMonitor
+            self.add_module(name=f"{name}_dfimon", module=LiteDRAMDFIMonitor(phy.dfi))
 
         # LiteDRAM BIST.
         if with_bist:
