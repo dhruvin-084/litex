@@ -273,6 +273,13 @@ int serialboot(void)
 	}
 
 	/* Assume ACK_OK */
+
+#ifdef CSR_SDRAM_DFIMON_BASE
+	/* Count the DRAM commands of the load: reset and start the DFI monitor now; the loaded
+	   program can stop it (clear enable, which snapshots) and read what the load cost. */
+	sdram_dfimon_control_write(2);
+	sdram_dfimon_control_write(1);
+#endif
 	failures = 0;
 	while(1) {
 		int i;
