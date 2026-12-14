@@ -245,6 +245,82 @@ static int serialboot_fail(int *failures)
 }
 
 /* Returns 1 if other boot methods should be tried */
+#ifdef CSR_SDRAM_DFIMON_BASE
+/* DFI monitor: per-image DRAM command counts of a serial boot. Snapshots are taken at each image
+   boundary (a frame whose address doesn't follow the previous one) and printed just before the
+   jump, so the upload itself isn't disturbed. */
+#define DFIMON_MAX_MARKS 10
+struct dfimon_mark {
+	uint32_t addr;        /* first address of the image (0 for the final flush row) */
+	uint32_t bytes;       /* payload bytes copied for this image */
+	uint64_t cycles, reads, writes, activates, precharges, refreshes;
+};
+static struct dfimon_mark dfimon_marks[DFIMON_MAX_MARKS + 1];
+static int dfimon_nmarks;
+static uint32_t dfimon_next_addr;
+
+static void dfimon_snap(struct dfimon_mark *m)
+{
+	sdram_dfimon_control_write(1 | 4);  /* keep counting, take a snapshot */
+	m->cycles     = sdram_dfimon_cycles_read();
+	m->reads      = sdram_dfimon_reads_read();
+	m->writes     = sdram_dfimon_writes_read();
+	m->activates  = sdram_dfimon_activates_read();
+	m->precharges = sdram_dfimon_precharges_read() + sdram_dfimon_precharge_alls_read();
+	m->refreshes  = sdram_dfimon_refreshes_read();
+}
+
+static void dfimon_on_load(uint32_t addr, uint32_t len)
+{
+	if ((dfimon_nmarks == 0 || addr != dfimon_next_addr) && dfimon_nmarks < DFIMON_MAX_MARKS) {
+		dfimon_snap(&dfimon_marks[dfimon_nmarks]);
+		dfimon_marks[dfimon_nmarks].addr  = addr;
+		dfimon_marks[dfimon_nmarks].bytes = 0;
+		dfimon_nmarks++;
+	}
+	if (dfimon_nmarks)
+		dfimon_marks[dfimon_nmarks - 1].bytes += len;
+	dfimon_next_addr = addr + len;
+}
+
+static void dfimon_print_u64(uint64_t v)
+{
+	char b[21];
+	int i = 20;
+	b[i] = 0;
+	do { b[--i] = '0' + (char)(v % 10); v /= 10; } while (v);
+	printf("%s", b + i);
+}
+
+static void dfimon_report(void)
+{
+	struct dfimon_mark end, flushed;
+	int i;
+	if (dfimon_nmarks == 0) return;
+	dfimon_snap(&end);
+	flush_cpu_dcache();
+	flush_l2_cache();
+	dfimon_snap(&flushed);
+	sdram_dfimon_control_write(0);
+	printf("\nDFILOAD,image_addr,bytes,cycles,reads,writes,activates,precharges,refreshes\n");
+	for (i = 0; i <= dfimon_nmarks; i++) {
+		struct dfimon_mark *a = (i < dfimon_nmarks) ? &dfimon_marks[i] : &end;
+		struct dfimon_mark *b = (i + 1 < dfimon_nmarks) ? &dfimon_marks[i + 1] :
+		                        (i + 1 == dfimon_nmarks) ? &end : &flushed;
+		printf("DFILOAD,");
+		if (i < dfimon_nmarks) printf("0x%08lx,%lu,", (unsigned long)a->addr, (unsigned long)a->bytes);
+		else                   printf("cache_flush,0,");
+		dfimon_print_u64(b->cycles - a->cycles);     printf(",");
+		dfimon_print_u64(b->reads - a->reads);       printf(",");
+		dfimon_print_u64(b->writes - a->writes);     printf(",");
+		dfimon_print_u64(b->activates - a->activates); printf(",");
+		dfimon_print_u64(b->precharges - a->precharges); printf(",");
+		dfimon_print_u64(b->refreshes - a->refreshes); printf("\n");
+	}
+	printf("DFILOAD_DONE\n");
+}
+#endif
+
 int serialboot(void)
 {
 	struct sfl_frame frame;
@@ -279,6 +355,7 @@ int serialboot(void)
 	   program can stop it (clear enable, which snapshots) and read what the load cost. */
 	sdram_dfimon_control_write(2);
 	sdram_dfimon_control_write(1);
+	dfimon_nmarks = 0;
 #endif
 	failures = 0;
 	while(1) {
@@ -370,6 +447,9 @@ int serialboot(void)
 						return 1;
 					break;
 				}
+#ifdef CSR_SDRAM_DFIMON_BASE
+				dfimon_on_load((uint32_t)(uintptr_t)load_addr, load_size);
+#endif
 				memcpy(load_addr, &frame.payload[4], load_size);
 
 #ifdef HAS_CLEAN_CPU_DCACHE_RANGE
@@ -407,6 +487,9 @@ int serialboot(void)
 					r2 = get_uint32(&frame.payload[8]);
 					r3 = get_uint32(&frame.payload[12]);
 				}
+#ifdef CSR_SDRAM_DFIMON_BASE
+				dfimon_report();
+#endif
 				boot(r1, r2, r3, jump_addr);
 				break;
 			}
