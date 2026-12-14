@@ -249,7 +249,7 @@ static int serialboot_fail(int *failures)
 /* DFI monitor: per-image DRAM command counts of a serial boot. Snapshots are taken at each image
    boundary (a frame whose address doesn't follow the previous one) and printed just before the
    jump, so the upload itself isn't disturbed. */
-#define DFIMON_MAX_MARKS 10
+#define DFIMON_MAX_MARKS 16
 struct dfimon_mark {
 	uint32_t addr;        /* first address of the image (0 for the final flush row) */
 	uint32_t bytes;       /* payload bytes copied for this image */
@@ -272,7 +272,10 @@ static void dfimon_snap(struct dfimon_mark *m)
 
 static void dfimon_on_load(uint32_t addr, uint32_t len)
 {
-	if ((dfimon_nmarks == 0 || addr != dfimon_next_addr) && dfimon_nmarks < DFIMON_MAX_MARKS) {
+	/* litex_term first sends a few probe frames to an image's start address: a frame back at the
+	   current image's start continues that image rather than starting a new one. */
+	int restart = dfimon_nmarks && addr == dfimon_marks[dfimon_nmarks - 1].addr;
+	if ((dfimon_nmarks == 0 || (addr != dfimon_next_addr && !restart)) && dfimon_nmarks < DFIMON_MAX_MARKS) {
 		dfimon_snap(&dfimon_marks[dfimon_nmarks]);
 		dfimon_marks[dfimon_nmarks].addr  = addr;
 		dfimon_marks[dfimon_nmarks].bytes = 0;
