@@ -2426,6 +2426,7 @@ class LiteXSoC(SoC):
         with_bist               = False,
         with_dfi_monitor        = False,
         with_dram_capture       = False,
+        with_dram_capture_stream = False,
         with_soc_interconnect   = True,
         l2_cache_size           = 8192,
         l2_cache_min_data_width = 128,
@@ -2507,7 +2508,8 @@ class LiteXSoC(SoC):
             else:
                 _burst_length = burst_lengths[phy.settings.memtype]
             self.add_module(name=f"{name}_capture", module=LiteDRAMWriteCapture(
-                phy.dfi, module.geom_settings, address_align=log2_int(_burst_length)))
+                phy.dfi, module.geom_settings, address_align=log2_int(_burst_length),
+                with_stream=with_dram_capture_stream))
 
         # LiteDRAM BIST.
         if with_bist:
@@ -3275,7 +3277,7 @@ class LiteXSoC(SoC):
             self.add_constant(f"{name}_DEBUG")
 
     # Add SDCard -----------------------------------------------------------------------------------
-    def add_sdcard(self, name="sdcard", sdcard_name="sdcard", software_debug=False, **kwargs):
+    def add_sdcard(self, name="sdcard", sdcard_name="sdcard", software_debug=False, with_hw_cmd=False, **kwargs):
         mode = kwargs.get("mode", "read+write")
         if mode not in ["read", "write", "read+write"]:
             self.logger.error("SDCard {} {}: must be \"read\", \"write\" or \"read+write\".".format(
@@ -3289,7 +3291,7 @@ class LiteXSoC(SoC):
         from litesdcard.frontend.dma import SDBlock2MemDMA, SDMem2BlockDMA
 
         class LiteSDCard(LiteXModule):
-            def __init__(self, soc, name="sdcard", mode="read+write", use_emulator=False, emulator_size=None, emulator_image=None):
+            def __init__(self, soc, name="sdcard", mode="read+write", use_emulator=False, emulator_size=None, emulator_image=None, with_hw_cmd=False):
                 # Emulator / Pads.
                 if use_emulator:
                     emulator_kwargs = {}
@@ -3302,7 +3304,7 @@ class LiteXSoC(SoC):
 
                 # Core.
                 self.phy = phy = SDPHY(pads, soc.platform.device, soc.sys_clk_freq, cmd_timeout=10e-1, data_timeout=10e-1)
-                self.core = core = SDCore(phy)
+                self.core = core = SDCore(phy, with_hw_cmd=with_hw_cmd)
 
                 # Block2Mem DMA.
                 if "read" in mode:
@@ -3326,7 +3328,8 @@ class LiteXSoC(SoC):
                         mode = "r",
                     )
                     self.mem2block = mem2block = SDMem2BlockDMA(bus=bus, endianness=soc.cpu.endianness)
-                    self.comb += mem2block.source.connect(core.sink)
+                    if not with_hw_cmd:
+                        self.comb += mem2block.source.connect(core.sink)
                     dma_bus = getattr(soc, "dma_bus", soc.bus)
                     dma_bus.add_master(name=f"{name}_mem2block", master=bus)
 
@@ -3351,7 +3354,7 @@ class LiteXSoC(SoC):
                 ]
 
         self.check_if_exists(name)
-        sdcard = LiteSDCard(self, name=sdcard_name, **kwargs)
+        sdcard = LiteSDCard(self, name=sdcard_name, with_hw_cmd=with_hw_cmd, **kwargs)
         self.add_module(name=name, module=sdcard)
 
         if self.irq.enabled:
