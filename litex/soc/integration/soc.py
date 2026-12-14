@@ -2425,6 +2425,7 @@ class LiteXSoC(SoC):
     def add_sdram(self, name="sdram", phy=None, module=None, origin=None, size=None,
         with_bist               = False,
         with_dfi_monitor        = False,
+        with_dram_capture       = False,
         with_soc_interconnect   = True,
         l2_cache_size           = 8192,
         l2_cache_min_data_width = 128,
@@ -2496,6 +2497,17 @@ class LiteXSoC(SoC):
         if with_dfi_monitor:
             from litedram.core.dfimonitor import LiteDRAMDFIMonitor
             self.add_module(name=f"{name}_dfimon", module=LiteDRAMDFIMonitor(phy.dfi))
+
+        # LiteDRAM write capture (records WRITE addr+data+mask to reconstruct memory off-line).
+        if with_dram_capture:
+            from litedram.core.dramcapture import LiteDRAMWriteCapture
+            from litedram.common import burst_lengths
+            if phy.settings.memtype == "SDR":
+                _burst_length = phy.settings.nphases
+            else:
+                _burst_length = burst_lengths[phy.settings.memtype]
+            self.add_module(name=f"{name}_capture", module=LiteDRAMWriteCapture(
+                phy.dfi, module.geom_settings, address_align=log2_int(_burst_length)))
 
         # LiteDRAM BIST.
         if with_bist:
