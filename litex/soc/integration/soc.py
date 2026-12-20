@@ -3303,7 +3303,7 @@ class LiteXSoC(SoC):
                     pads = soc.platform.request(name)
 
                 # Core.
-                self.phy = phy = SDPHY(pads, soc.platform.device, soc.sys_clk_freq, cmd_timeout=10e-1, data_timeout=10e-1)
+                self.phy = phy = SDPHY(pads, soc.platform.device, soc.sys_clk_freq, cmd_timeout=10e-1, data_timeout=10e-1, with_hw_ctrl=with_hw_cmd)
                 self.core = core = SDCore(phy, with_hw_cmd=with_hw_cmd)
 
                 # Block2Mem DMA.
