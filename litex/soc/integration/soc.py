@@ -2427,6 +2427,8 @@ class LiteXSoC(SoC):
         with_dfi_monitor        = False,
         with_dram_capture       = False,
         with_dram_capture_stream = False,
+        with_dram_capture_pack   = False,
+        dram_capture_fifo_depth  = 16384,
         with_soc_interconnect   = True,
         l2_cache_size           = 8192,
         l2_cache_min_data_width = 128,
@@ -2509,7 +2511,9 @@ class LiteXSoC(SoC):
                 _burst_length = burst_lengths[phy.settings.memtype]
             self.add_module(name=f"{name}_capture", module=LiteDRAMWriteCapture(
                 phy.dfi, module.geom_settings, address_align=log2_int(_burst_length),
-                with_stream=with_dram_capture_stream))
+                fifo_depth  = dram_capture_fifo_depth,
+                with_stream = with_dram_capture_stream,
+                with_pack   = with_dram_capture_pack))
 
         # LiteDRAM BIST.
         if with_bist:
