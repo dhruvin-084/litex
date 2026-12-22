@@ -2428,6 +2428,7 @@ class LiteXSoC(SoC):
         with_dram_capture       = False,
         with_dram_capture_stream = False,
         with_dram_capture_pack   = False,
+        with_dram_capture_gap_markers = False,
         dram_capture_fifo_depth  = 16384,
         with_soc_interconnect   = True,
         l2_cache_size           = 8192,
@@ -2513,7 +2514,8 @@ class LiteXSoC(SoC):
                 phy.dfi, module.geom_settings, address_align=log2_int(_burst_length),
                 fifo_depth  = dram_capture_fifo_depth,
                 with_stream = with_dram_capture_stream,
-                with_pack   = with_dram_capture_pack))
+                with_pack   = with_dram_capture_pack,
+                with_gap_markers = with_dram_capture_gap_markers))
 
         # LiteDRAM BIST.
         if with_bist:
